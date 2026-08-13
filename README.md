@@ -1,14 +1,53 @@
-# 🚀 SRE Agent Swarm (Sanjeevani)
+# ⚡ SANJEEVANI: Autonomous SRE Agent Swarm
 
-> **Self-Healing Infrastructure Agent Swarm** — A production-grade, multi-agent AI system that autonomously detects, diagnoses, and remediates infrastructure incidents in real time.
+> **Self-Healing Infrastructure Powered by Multi-Agent AI** — Continuously monitors, diagnoses root causes with LLMs, and autonomously executes remediations before your users even notice.
 
 ---
 
-## 💡 System Overview & Architecture
+## 🌊 Incident Resolution Lifecycle (Realtime Flow)
 
-The **SRE Agent Swarm** simulates a senior Site Reliability Engineering team working in tandem. When infrastructure anomalies occur across a microservices cluster (e.g. CPU spikes, memory leaks, high latency, or database connection pool exhaustion), the swarm coordinates to resolve the issue automatically or request human approval for high-risk actions.
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Metrics as 📊 Prometheus/Probes
+    participant Observer as 👁️ Observer Agent
+    participant NATS as ⚡ NATS JetStream
+    participant Orch as 🔄 Orchestrator (FSM)
+    participant Diagnoser as 🧠 Diagnoser (Gemini LLM)
+    participant Safety as 🛡️ Safety Agent
+    participant Remediator as 🛠️ Remediator Agent
+    participant Learner as 📚 Learner (Vector RAG)
 
-### 🏗️ High-Level System Architecture
+    Note over Metrics, Observer: Infrastructure Anomaly Occurs
+    Metrics-->>Observer: CPU Spike / High Error Rate (5xx)
+    Observer->>NATS: Publish: anomaly_detected
+    NATS-->>Orch: Trigger Incident FSM (detecting ➔ diagnosing)
+    Orch->>NATS: Request: diagnose_incident
+    NATS-->>Diagnoser: Consume context & logs
+    
+    rect rgb(230, 240, 255)
+        Note over Diagnoser: Gemini AI Causal Reasoning
+        Diagnoser->>Diagnoser: Compute Root Cause & Recommended Fix
+    end
+    
+    Diagnoser->>NATS: Publish: incident_diagnosed
+    NATS-->>Safety: Evaluate Risk & Blast Radius
+    
+    alt Action is Low Risk
+        Safety->>Remediator: Approve Action Execution
+        Remediator->>Remediator: Execute Runbook (Container Restart / Rollback)
+        Remediator-->>Orch: Action Complete
+        Orch->>Orch: Verify Metrics & Mark Incident [RESOLVED]
+    else Action is High Risk
+        Safety-->>Orch: Request Human-in-the-Loop Approval
+    end
+
+    Orch->>Learner: Index Incident & Resolution for Future RAG
+```
+
+---
+
+## 💡 System Architecture
 
 ```
                                   +-----------------------+
@@ -22,11 +61,9 @@ The **SRE Agent Swarm** simulates a senior Site Reliability Engineering team wor
        |  User Service |              | Order Service |              |Payment Service|
        |    (FastAPI)  |              |    (Go/Gin)   |              |   (FastAPI)   |
        +-------+-------+              +-------+-------+              +-------+-------+
-               |                              |                              |
-               +------------------------------+------------------------------+
                                               |
                                    +----------v----------+
-                                   |   NATS JetStream    |  <-- Event Message Bus
+                                   |   NATS JetStream    |  <-- High-Speed Event Bus
                                    |       :4222         |
                                    +----------+----------+
                                               |
@@ -52,104 +89,62 @@ The **SRE Agent Swarm** simulates a senior Site Reliability Engineering team wor
 
 ---
 
-## 🤖 The Swarm: Agent Roles & Responsibilities
+## 🤖 The Swarm: Agent Roles
 
-| Agent | Icon | Role & Responsibilities |
-|-------|------|-------------------------|
-| **Observer** | 👁️ | Continuously monitors metrics (Prometheus) & synthetic probes. Detects anomalies using static thresholds & z-score dynamic baselines. |
-| **Diagnoser** | 🧠 | Gathers contextual logs, traces, and deployment states. Uses Google Gemini LLM reasoning to form a root cause hypothesis. |
-| **Remediator** | 🛠️ | Matches diagnosis outputs to automated runbooks. Parameterizes and executes actions (e.g. container restarts, scaling). |
-| **Safety** | 🛡️ | Computes topological blast radius across dependent services. Controls human-in-the-loop approval gates for high-risk actions. |
-| **Orchestrator** | 🔄 | Manages the Incident Lifecycle Finite State Machine (FSM). Handles retries, state timeouts, and timeline construction. |
-| **Learner** | 📚 | Indexes resolved incident post-mortems into a Vector Database for similarity search (RAG) during future incidents. |
+| Agent | Icon | Core Duty |
+|-------|------|-----------|
+| **Observer** | 👁️ | Real-time metric polling (Prometheus) & synthetic traffic probes using dynamic z-score baselines. |
+| **Diagnoser** | 🧠 | Gathers multi-modal telemetry (logs, metrics, traces) and uses Google Gemini LLM for causal root-cause analysis. |
+| **Remediator** | 🛠️ | Matches diagnosis outputs to automated runbooks (restarts, scale-ups, rollbacks). |
+| **Safety** | 🛡️ | Computes topological dependency graph blast-radius and guards human-in-the-loop approval gates. |
+| **Orchestrator** | 🔄 | Manages state machine transitions, timeout handling, retries, and incident timeline assembly. |
+| **Learner** | 📚 | Stores resolved incident post-mortems into a vector database for similarity-based RAG retrieval. |
 
 ---
 
-## 🔄 Incident Lifecycle (FSM)
-
-The Orchestrator governs every incident through an explicit state machine:
+## 🔄 Finite State Machine (FSM)
 
 ```
-[detecting] ➔ [diagnosing] ➔ [proposing_remediation] ➔ [safety_review] ➔ [executing] ➔ [verifying] ➔ [resolved] ➔ [closed]
-                                                            │
-                                                     (High Risk Action)
-                                                            ▼
-                                               [pending_human_approval]
+ [detecting] ──► [diagnosing] ──► [proposing_remediation] ──► [safety_review] ──► [executing] ──► [verifying] ──► [resolved]
+                                                                   │
+                                                            (High Risk Action)
+                                                                   ▼
+                                                      [pending_human_approval]
 ```
 
 ---
 
-## 🛠️ Tech Stack
+## 🎬 Local Demo Walkthrough
 
-- **Core Engine:** Python 3.11+, Pydantic v2, SQLAlchemy (Async), Structlog
-- **Message Bus:** NATS JetStream
-- **AI & Reasoning:** Google Gemini API
-- **Databases:** PostgreSQL (Incident store), Redis (Caching)
-- **Containerization:** Docker & Docker Compose
-
----
-
-## 🎬 How to Run & Present a Local Demo
-
-### 1. Prerequisites
-- [Docker & Docker Compose](https://docs.docker.com/get-docker/) installed.
-- Python 3.11+ installed.
-- A `GEMINI_API_KEY` for LLM-powered root cause analysis.
-
-### 2. Setup Environment
+### 1. Setup Environment
 ```bash
 cp .env.example .env
-# Edit .env and set your GEMINI_API_KEY
+# Set your GEMINI_API_KEY in .env
 ```
 
-### 3. Start Core Infrastructure & Setup NATS Streams
+### 2. Launch Infrastructure
 ```bash
-# 1. Spin up Postgres, Redis, and NATS JetStream
+# Start Postgres, Redis, and NATS JetStream
 docker compose -f docker-compose.infrastructure.yml up -d
 
-# 2. Bootstrap NATS Streams (AGENTS, INCIDENTS, HUMAN, BUSINESS)
+# Bootstrap JetStream Streams
 python scripts/init_nats.py
 
-# 3. Initialize Database Schema
+# Initialize Database Schemas
 python init_schema.py
 ```
 
-### 4. Run the Agent Swarm & Inject Chaos Faults (Live Demo Step)
-
-#### Step A: Launch the Agents
+### 3. Start Swarm Agents & Run Live Fault Simulation
 ```bash
-# In terminal 1: Run the Orchestrator
+# Terminal 1: Orchestrator
 python -m agents.orchestrator.src.orchestrator_agent
 
-# In terminal 2: Run the Observer
+# Terminal 2: Observer
 python -m agents.observer.src.main --type metrics
 
-# In terminal 3: Run the Diagnoser
+# Terminal 3: Diagnoser
 python -m agents.diagnoser.src.rca_engine
-```
 
-#### Step B: Inject a Chaos Failure
-```bash
-# In terminal 4: Inject CPU stress into a target container
+# Terminal 4: Inject Chaos Fault
 python -c "from scripts.chaos.injector import stress_cpu; stress_cpu('user-svc', cores=2, duration_seconds=60)"
 ```
-
-#### Step C: What You Will See During the Demo
-1. **Detection:** The Observer detects the CPU spike anomaly and publishes `anomaly_detected` to NATS.
-2. **State Transition:** The Orchestrator receives the anomaly and initializes a new Incident FSM (`detecting` ➔ `diagnosing`).
-3. **LLM Diagnosis:** The Diagnoser picks up the incident, feeds the context to Google Gemini, and determines the root cause.
-4. **Safety & Remediation:** The Safety Agent checks blast radius. If low risk, the Remediator executes the runbook fix; if high risk, it triggers a human approval gate.
-5. **Resolution:** The Orchestrator verifies service recovery and transitions the incident state to `resolved`.
-
----
-
-## 📝 Repository Commit History (8-Phase Build)
-
-1. `Phase 1: Setup shared core settings, logging, messaging schema, and database models`
-2. `Phase 2: Add base infrastructure and NATS JetStream messaging integration`
-3. `Add BaseAgent and Orchestrator IncidentFSM engine`
-4. `Add Observer agent anomaly detection pipeline`
-5. `Add Diagnoser agent LLM root cause analysis engine`
-6. `Add Remediator runbook engine and Safety blast radius calculator`
-7. `Add Learner agent vector indexing pipeline`
-8. `Add scripts and playground services`
